@@ -8,6 +8,7 @@ import '../../core/constants/carrier_constants.dart';
 import '../../core/constants/network_constants.dart';
 import '../../core/errors/mifi_exceptions.dart';
 import '../../core/utils/async_mutex.dart';
+import '../../core/utils/debug_logger.dart';
 import '../../core/utils/formatters.dart';
 import '../../domain/entities/battery_info.dart';
 import '../../domain/entities/connected_client.dart';
@@ -53,13 +54,18 @@ class HuaweiHiLinkDriver implements MiFiDriver {
       final res = await client.dio.get<String>(
         'http://$gatewayIp/api/webserver/SesTokInfo',
       );
+      MyFiLog.d(
+        'Huawei',
+        'probe SesTokInfo HTTP ${res.statusCode} len=${res.data?.length ?? 0}',
+      );
       if (res.statusCode != 200 || res.data == null) return false;
       final doc = _tryParseXml(res.data!);
       if (doc == null) return false;
       final hasSes = _xmlText(doc, 'SesInfo') != null;
       final hasTok = _xmlText(doc, 'TokInfo') != null;
       return hasSes || hasTok;
-    } catch (_) {
+    } catch (e) {
+      MyFiLog.d('Huawei', 'probe exception: $e');
       return false;
     } finally {
       client.dio.close();

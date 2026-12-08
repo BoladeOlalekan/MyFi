@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../../core/utils/debug_logger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../domain/entities/diagnostic_entry.dart';
 import '../../providers/app_providers.dart';
@@ -149,6 +150,46 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                 ),
                 const SizedBox(height: AppTokens.space16),
               ],
+
+              ValueListenableBuilder<int>(
+                valueListenable: MyFiLog.revision,
+                builder: (context, _, __) {
+                  final liveLines = MyFiLog.recentLines;
+                  if (liveLines.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'LIVE PROBE LOG (${liveLines.length})',
+                            style: AppTypography.sectionLabel(context),
+                          ),
+                          const Spacer(),
+                          ShadButton.ghost(
+                            size: ShadButtonSize.sm,
+                            onPressed: MyFiLog.clear,
+                            child: const Text('Clear'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppTokens.space8),
+                      ShadCard(
+                        padding: const EdgeInsets.all(AppTokens.space12),
+                        child: SelectableText(
+                          liveLines.join('\n'),
+                          style: AppTypography.mono(
+                            size: 10.5,
+                            color: cs.foreground,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppTokens.space16),
+                    ],
+                  );
+                },
+              ),
 
               Row(
                 children: [

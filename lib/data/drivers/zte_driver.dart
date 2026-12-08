@@ -7,6 +7,7 @@ import '../../core/constants/carrier_constants.dart';
 import '../../core/constants/network_constants.dart';
 import '../../core/errors/mifi_exceptions.dart';
 import '../../core/utils/async_mutex.dart';
+import '../../core/utils/debug_logger.dart';
 import '../../core/utils/formatters.dart';
 import '../../domain/entities/battery_info.dart';
 import '../../domain/entities/connected_client.dart';
@@ -59,13 +60,18 @@ class ZteDriver implements MiFiDriver {
         },
         options: _zteHeaders(gatewayIp),
       );
+      MyFiLog.d(
+        'ZTE',
+        'probe /goform HTTP ${res.statusCode} body=${(res.data ?? '').length > 180 ? res.data!.substring(0, 180) : (res.data ?? '')}',
+      );
       if (res.statusCode != 200 || res.data == null) return false;
       final json = _tryDecodeJsonMap(res.data!);
       if (json == null) return false;
       return json.containsKey('battery_pers') ||
           json.containsKey('battery_charging') ||
           json.containsKey('network_type');
-    } catch (_) {
+    } catch (e) {
+      MyFiLog.d('ZTE', 'probe exception: $e');
       return false;
     } finally {
       client.dio.close();

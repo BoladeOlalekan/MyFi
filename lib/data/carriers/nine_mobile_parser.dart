@@ -16,8 +16,9 @@ class NineMobileParser extends CarrierBalanceParser {
   }) {
     final cleaned = rawText.trim();
 
-    double? mainDataMb = _extractMainData(cleaned);
-    final bonusDataMb = CarrierRegexHelpers.extractBonusDataMb(cleaned);
+    final bundles = CarrierRegexHelpers.extractMultiBundleData(cleaned);
+    double? mainDataMb = bundles.mainMb;
+    final bonusDataMb = bundles.bonusMb;
     final airtime = CarrierRegexHelpers.extractAirtimeNaira(cleaned);
     final expiry = CarrierRegexHelpers.extractExpiry(cleaned);
     final planName = _extractPlanName(cleaned);
@@ -47,35 +48,6 @@ class NineMobileParser extends CarrierBalanceParser {
       syncedAt: timestamp ?? DateTime.now(),
       isUnparsed: isUnparsed,
     );
-  }
-
-  double? _extractMainData(String text) {
-    final patterns = [
-      RegExp(
-        r'(?:your\s+)?(?:active\s+)?data\s*bal(?:ance)?\s*(?:is|:|=)\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
-        caseSensitive: false,
-      ),
-      RegExp(
-        r'(?:MoreBlaze|MoreCliq|EasyBlaze|Monthly\s*Plan|Weekly\s*Plan|Daily\s*Plan)\s*(?:bal(?:ance)?)?\s*(?:is|:|=)?\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
-        caseSensitive: false,
-      ),
-      RegExp(
-        r'you\s+have\s+([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)\s*(?:data\s*)?(?:left|remaining)',
-        caseSensitive: false,
-      ),
-    ];
-
-    for (final regex in patterns) {
-      final match = regex.firstMatch(text);
-      if (match != null) {
-        final val = double.tryParse(match.group(1) ?? '');
-        final unit = match.group(2);
-        if (val != null && unit != null) {
-          return CarrierRegexHelpers.toMegabytes(val, unit);
-        }
-      }
-    }
-    return CarrierRegexHelpers.extractGenericMainDataMb(text);
   }
 
   String? _extractPlanName(String text) {

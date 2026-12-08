@@ -94,6 +94,63 @@ void main() {
       expect(res.mainDataMb, 0.0);
     });
 
+    test('extracts Broadband 60GB even when Main Data is 0.00MB in multi-bundle reply',
+        () {
+      const multiBundle =
+          'Your Data Balance: 0.00MB. 4G Broadband: 60.00GB valid till 05/01/2027. YouTube Night: 2.00GB.';
+      final res = parser.parse(
+        profileId: profileId,
+        rawText: multiBundle,
+        source: BalanceSource.activeUssd,
+      );
+      expect(res.isUnparsed, isFalse);
+      expect(res.mainDataMb, closeTo(60 * 1024, 0.1));
+      expect(res.bonusDataMb, closeTo(2 * 1024, 0.1));
+      expect(res.planName, contains('Broadband'));
+
+      const volumeBeforeLabel =
+          'You have 60.00GB Broadband remaining. Bonus: 0.00MB.';
+      final res2 = parser.parse(
+        profileId: profileId,
+        rawText: volumeBeforeLabel,
+        source: BalanceSource.passiveSms,
+      );
+      expect(res2.isUnparsed, isFalse);
+      expect(res2.mainDataMb, closeTo(60 * 1024, 0.1));
+    });
+
+    test('sums 60GB Monthly Broadband Plan + 21.91GB MiFi Offer + 5GB Bonus without double-counting plan tier names',
+        () {
+      const detailedSms =
+          'Your balances:\n'
+          '60GB Monthly Broadband Plan: 60.00GB valid till 07/01/2027\n'
+          'MiFi Offer: 21.91GB valid till 07/01/2027\n'
+          'Data Bonus: 5GB expires 07/01/2027';
+      final res = parser.parse(
+        profileId: profileId,
+        rawText: detailedSms,
+        source: BalanceSource.passiveSms,
+      );
+      expect(res.isUnparsed, isFalse);
+      expect(res.mainDataMb, closeTo((60.0 + 21.91) * 1024, 0.5));
+      expect(res.bonusDataMb, closeTo(5.0 * 1024, 0.5));
+      expect(res.expiryLabel, '07/01/2027');
+
+      const ussd310 =
+          'MTN Home MiFi Data Only main account: N0.00\n'
+          'Data Bundle: 60GB\n'
+          'Data Bonus: 5GB\n'
+          'More details via SMS.';
+      final res310 = parser.parse(
+        profileId: profileId,
+        rawText: ussd310,
+        source: BalanceSource.activeUssd,
+      );
+      expect(res310.airtimeNaira, 0.0);
+      expect(res310.mainDataMb, closeTo(60.0 * 1024, 0.5));
+      expect(res310.bonusDataMb, closeTo(5.0 * 1024, 0.5));
+    });
+
     test('gracefully preserves malformed / unrecognized template as unparsed',
         () {
       const raw = 'Yello! Your request is being processed, check back shortly.';
@@ -277,6 +334,51 @@ void main() {
       expect(res.isUnparsed, isFalse);
       expect(res.mainDataMb, closeTo(15.0 * 1024, 0.1));
       expect(res.planName, 'SmileData');
+    });
+
+    test('multi-bundle summing works across Airtel, Glo, 9mobile, Spectranet, and Smile',
+        () {
+      final airtel = AirtelParser().parse(
+        profileId: profileId,
+        rawText:
+            'Main Data: 0.00MB\nRouter Plan: 40.00GB\nSmartTRYBE: 1.50GB\nNight Bonus: 2.00GB',
+        source: BalanceSource.passiveSms,
+      );
+      expect(airtel.mainDataMb, closeTo(41.5 * 1024, 0.5));
+      expect(airtel.bonusDataMb, closeTo(2.0 * 1024, 0.5));
+
+      final glo = GloParser().parse(
+        profileId: profileId,
+        rawText:
+            'Your current data balance is 18.25GB + 2.00GB Night Bonus; Gifted Data: 5.00GB valid till 25/01/2027',
+        source: BalanceSource.passiveSms,
+      );
+      expect(glo.mainDataMb, closeTo(23.25 * 1024, 0.5));
+      expect(glo.bonusDataMb, closeTo(2.0 * 1024, 0.5));
+
+      final nineMobile = NineMobileParser().parse(
+        profileId: profileId,
+        rawText: 'MoreBlaze: 6.50GB; Monthly Plan: 10.00GB; Data Bonus: 1.50GB',
+        source: BalanceSource.activeUssd,
+      );
+      expect(nineMobile.mainDataMb, closeTo(16.5 * 1024, 0.5));
+      expect(nineMobile.bonusDataMb, closeTo(1.5 * 1024, 0.5));
+
+      final spectranet = SpectranetParser().parse(
+        profileId: profileId,
+        rawText: 'Unified Value: 50.00GB\nRollover Data: 12.50GB\nNight Bonus: 10.00GB',
+        source: BalanceSource.passiveSms,
+      );
+      expect(spectranet.mainDataMb, closeTo(62.5 * 1024, 0.5));
+      expect(spectranet.bonusDataMb, closeTo(10.0 * 1024, 0.5));
+
+      final smile = SmileParser().parse(
+        profileId: profileId,
+        rawText: 'SmileData: 25.00GB; AnyTime: 10.00GB; Bonus: 2.00GB',
+        source: BalanceSource.passiveSms,
+      );
+      expect(smile.mainDataMb, closeTo(35.0 * 1024, 0.5));
+      expect(smile.bonusDataMb, closeTo(2.0 * 1024, 0.5));
     });
   });
 

@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
 import '../../core/constants/network_constants.dart';
 import '../../core/network/local_only_http_interceptor.dart';
+import '../../core/network/router_wakeup_interceptor.dart';
 import '../../domain/entities/connected_client.dart';
 import '../../domain/entities/mifi_credentials.dart';
 import '../../domain/entities/mifi_profile.dart';
@@ -74,6 +78,8 @@ class MiFiHttpClientFactory {
   static ({Dio dio, CookieJar cookieJar}) create({
     HttpClientAdapter? adapter,
     bool allowLoopbackForTests = false,
+    bool? enableWakeUpRetry,
+    Duration? wakeUpRetryDelay,
   }) {
     final cookieJar = CookieJar();
     final dio = Dio(
@@ -87,11 +93,38 @@ class MiFiHttpClientFactory {
     );
     if (adapter != null) {
       dio.httpClientAdapter = adapter;
+    } else {
+      dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final httpClient = HttpClient();
+          // Always connect directly to local LAN router (bypass any HTTP proxy)
+          httpClient.findProxy = (_) => 'DIRECT';
+          // Permit self-signed HTTPS certs STRICTLY for RFC1918 private LAN gateways
+          // (needed by modern ZLT/Huawei/ZTE routers that serve admin UI over https://192.168.x.x)
+          httpClient.badCertificateCallback = (cert, host, port) =>
+              NetworkConstants.isAllowedLocalHost(
+                host,
+                allowLoopback: allowLoopbackForTests,
+              );
+          return httpClient;
+        },
+      );
     }
     // Security interceptor MUST run before any other interceptor.
     dio.interceptors.add(
       LocalOnlyHttpInterceptor(allowLoopbackForTests: allowLoopbackForTests),
     );
+    // Shared wake-up & HTTPS-fallback resilience for all 7 drivers on real LANs
+    // (disabled by default when a mock adapter is injected so unit tests stay fast).
+    if (enableWakeUpRetry ?? (adapter == null)) {
+      dio.interceptors.add(
+        RouterWakeUpInterceptor(
+          dio: dio,
+          retryDelay: wakeUpRetryDelay,
+          allowLoopbackForTests: allowLoopbackForTests,
+        ),
+      );
+    }
     dio.interceptors.add(CookieManager(cookieJar));
     return (dio: dio, cookieJar: cookieJar);
   }

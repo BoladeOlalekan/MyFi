@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/carrier_constants.dart';
+import '../../core/constants/network_constants.dart';
 import '../../core/errors/mifi_exceptions.dart';
 import '../../core/network/gateway_detector.dart';
 import '../../core/security/secure_credential_store.dart';
+import '../../core/utils/debug_logger.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/carriers/carrier_parser.dart';
 import '../../data/drivers/driver_detector.dart';
@@ -251,6 +254,8 @@ class MiFiAppState {
 class MiFiController extends Notifier<MiFiAppState> {
   StreamSubscription<WifiNetworkSnapshot>? _wifiSub;
   Timer? _foregroundTimer;
+  bool _isPollInFlight = false;
+  bool _isAppInForeground = true;
 
   @override
   MiFiAppState build() {
@@ -396,15 +401,35 @@ class MiFiController extends Notifier<MiFiAppState> {
 
   void _startForegroundUiTimer() {
     _foregroundTimer?.cancel();
-    final interval = ref.read(appPreferencesProvider).pollingIntervalSeconds;
+    if (!_isAppInForeground) return;
     _foregroundTimer = Timer.periodic(
-      Duration(seconds: interval),
+      NetworkConstants.foregroundLivePollInterval,
       (_) {
-        if (state.activeProfile != null && !state.isOffNetwork) {
-          unawaited(pollNow());
+        if (_isAppInForeground &&
+            state.activeProfile != null &&
+            !state.isOffNetwork) {
+          unawaited(pollNow(silent: true));
         }
       },
     );
+  }
+
+  /// Pauses fast live UI polling when the app moves to background, and resumes
+  /// immediately with a live refresh when the user returns to the app.
+  void onAppLifecycleChanged(AppLifecycleState lifecycle) {
+    final inForeground = lifecycle == AppLifecycleState.resumed;
+    if (inForeground == _isAppInForeground) return;
+    _isAppInForeground = inForeground;
+    MyFiLog.d('App', 'Lifecycle -> ${lifecycle.name} (foreground=$inForeground)');
+    if (inForeground) {
+      if (state.activeProfile != null && !state.isOffNetwork) {
+        unawaited(pollNow(silent: true));
+        _startForegroundUiTimer();
+      }
+    } else {
+      _foregroundTimer?.cancel();
+      _foregroundTimer = null;
+    }
   }
 
   /// Saves a discovered or manual profile (plus optional verified credentials) and activates it.
@@ -528,11 +553,18 @@ class MiFiController extends Notifier<MiFiAppState> {
   }
 
   /// Polls live battery, signal, network mode, traffic, and connected count.
-  Future<void> pollNow() async {
+  ///
+  /// When [silent] is true (used by the 5s foreground live timer), telemetry
+  /// updates smoothly in place without toggling loading spinners or disabling buttons.
+  Future<void> pollNow({bool silent = false}) async {
     final profile = state.activeProfile;
-    if (profile == null) return;
+    if (profile == null || _isPollInFlight) return;
+    _isPollInFlight = true;
 
-    state = state.copyWith(isPolling: true, clearError: true);
+    final previous = state.status;
+    if (!silent) {
+      state = state.copyWith(isPolling: true, clearError: true);
+    }
     try {
       final status = await ref.read(pollMiFiStatusProvider).call(profile);
 
@@ -548,6 +580,21 @@ class MiFiController extends Notifier<MiFiAppState> {
           lastConnectedAt: DateTime.now(),
         );
         await ref.read(profileRepositoryProvider).saveProfile(effectiveProfile);
+      }
+
+      final changed = previous == null ||
+          previous.battery.percentage != status.battery.percentage ||
+          previous.battery.chargingState != status.battery.chargingState ||
+          previous.battery.estimatedRuntime != status.battery.estimatedRuntime ||
+          previous.signal.bars != status.signal.bars ||
+          previous.signal.networkGeneration != status.signal.networkGeneration ||
+          previous.connectedClientsCount != status.connectedClientsCount;
+
+      if (!silent || changed) {
+        MyFiLog.d(
+          'Poll',
+          '${silent ? "[live]" : "[manual]"} batt=${status.battery.percentage}% (${status.battery.chargingState.label}) sig=${status.signal.bars}/5 ${status.signal.networkGeneration.badgeLabel} clients=${status.connectedClientsCount} drain=${status.battery.drainRatePercentPerHour ?? "measuring"}',
+        );
       }
 
       state = state.copyWith(
@@ -570,27 +617,35 @@ class MiFiController extends Notifier<MiFiAppState> {
             balance: state.latestBalance,
           );
     } on MiFiException catch (e) {
+      MyFiLog.d('Poll', 'Error (${silent ? "live" : "manual"}): ${e.userMessage} (${e.technicalDetail})');
       state = state.copyWith(
         isPolling: false,
         errorMessage: e.userMessage,
       );
-      await _logDiagnostic(
-        'poll',
-        e.userMessage,
-        payload: e.technicalDetail,
-        severity: DiagnosticSeverity.error,
-      );
+      if (!silent) {
+        await _logDiagnostic(
+          'poll',
+          e.userMessage,
+          payload: e.technicalDetail,
+          severity: DiagnosticSeverity.error,
+        );
+      }
     } catch (e) {
+      MyFiLog.d('Poll', 'Unexpected error (${silent ? "live" : "manual"}): $e');
       state = state.copyWith(
         isPolling: false,
         errorMessage: 'Unable to reach MiFi router.',
       );
-      await _logDiagnostic(
-        'poll',
-        'Unexpected poll failure',
-        payload: e.toString(),
-        severity: DiagnosticSeverity.error,
-      );
+      if (!silent) {
+        await _logDiagnostic(
+          'poll',
+          'Unexpected poll failure',
+          payload: e.toString(),
+          severity: DiagnosticSeverity.error,
+        );
+      }
+    } finally {
+      _isPollInFlight = false;
     }
   }
 
@@ -602,6 +657,10 @@ class MiFiController extends Notifier<MiFiAppState> {
     if (profile == null) return (ok: false, message: 'No active MiFi profile.');
 
     state = state.copyWith(isRefreshingBalance: true, clearBalanceError: true);
+    MyFiLog.d(
+      'Balance',
+      'syncBalance(activeRefresh=$activeRefresh) carrier=${state.effectiveCarrier.displayName}',
+    );
     try {
       final useCase = ref.read(refreshCarrierBalanceProvider);
       final carrier = state.effectiveCarrier;
@@ -694,11 +753,13 @@ class MiFiController extends Notifier<MiFiAppState> {
     try {
       final clients =
           await ref.read(mifiRepositoryProvider).fetchConnectedClients(profile);
+      MyFiLog.d('Clients', 'Loaded ${clients.length} connected device(s)');
       state = state.copyWith(
         isLoadingClients: false,
         connectedClients: clients,
       );
     } on MiFiException catch (e) {
+      MyFiLog.d('Clients', 'Failed: ${e.userMessage} (${e.technicalDetail})');
       state = state.copyWith(isLoadingClients: false);
       await _logDiagnostic(
         'clients',
@@ -846,6 +907,7 @@ class MiFiController extends Notifier<MiFiAppState> {
             },
       'lastStatus': state.status?.toJson(),
       'lastProbeOutput': state.lastProbeOutput,
+      'liveTrace': MyFiLog.recentLines,
       'logs': state.diagnosticLogs.take(40).map((e) => e.toExportJson()).toList(),
     };
     final pretty = const JsonEncoder.withIndent('  ').convert(payload);

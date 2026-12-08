@@ -239,5 +239,91 @@ void main() {
       expect(result.balance?.source, BalanceSource.smsFallback);
       expect(result.balance?.mainDataMb, closeTo(9.25 * 1024, 0.1));
     });
+
+    test('checks fallback USSD and SMS when primary *323*4# returns 0 MB on broadband SIM',
+        () async {
+      final driver = _FakeDriver(
+        ussdHandler: (code) async {
+          if (code == '*323*4#') return 'Your Data Balance: 0.00MB.';
+          if (code == '*323#') return '1. Check Balance\n2. Buy Data';
+          throw const UssdUnsupportedException();
+        },
+      );
+      final credStore = _InMemoryCredStore();
+      await credStore.saveCredentials(
+        mtnProfile.id,
+        const MiFiCredentials(password: 'admin'),
+      );
+      final history = _InMemoryBalanceRepo();
+
+      final useCase = RefreshCarrierBalance(
+        mifiRepository: MiFiRepository(
+          driverDetector: DriverDetector(hardwareDrivers: [driver]),
+          credentialStore: credStore,
+        ),
+        parserRegistry: CarrierParserRegistry(),
+        historyRepository: history,
+        smsFallbackTimeout: const Duration(milliseconds: 200),
+        smsFallbackPollInterval: const Duration(milliseconds: 10),
+      );
+
+      final result = await useCase.refreshActive(mtnProfile);
+
+      expect(driver.sentUssd, ['*323*4#', '*323#']);
+      expect(driver.sentSms, [('323', '2')]);
+      expect(result.usedSmsFallback, isTrue);
+      expect(result.balance?.mainDataMb, closeTo(9.25 * 1024, 0.1));
+    });
+
+    test('merges full multi-bundle SMS breakdown when MTN USSD says "More details via SMS."',
+        () async {
+      late _FakeDriver driver;
+      driver = _FakeDriver(
+        ussdHandler: (code) async {
+          if (code == '*323*4#') {
+            // Simulate MTN pushing the full detailed breakdown via 323 SMS right after USSD
+            driver.inbox.insert(
+              0,
+              SmsMessage(
+                id: 'mtn-detail-1',
+                sender: '323',
+                body:
+                    'Your balances:\n60GB Monthly Broadband Plan: 60.00GB valid till 07/01/2027\nMiFi Offer: 21.91GB valid till 07/01/2027\nData Bonus: 5GB',
+                receivedAt: DateTime.now(),
+              ),
+            );
+            return 'Your balances:\nData Bundle: 60GB\nData Bonus: 5GB\nMore details via SMS.';
+          }
+          if (code == '*310#') {
+            return 'MTN Home MiFi Data Only main account: N0.00\nData Bundle: 60GB\nData Bonus: 5GB\nMore details via SMS.';
+          }
+          throw const UssdUnsupportedException();
+        },
+      );
+      final credStore = _InMemoryCredStore();
+      await credStore.saveCredentials(
+        mtnProfile.id,
+        const MiFiCredentials(password: 'admin'),
+      );
+      final history = _InMemoryBalanceRepo();
+
+      final useCase = RefreshCarrierBalance(
+        mifiRepository: MiFiRepository(
+          driverDetector: DriverDetector(hardwareDrivers: [driver]),
+          credentialStore: credStore,
+        ),
+        parserRegistry: CarrierParserRegistry(),
+        historyRepository: history,
+        smsFallbackTimeout: const Duration(milliseconds: 200),
+        smsFallbackPollInterval: const Duration(milliseconds: 10),
+      );
+
+      final result = await useCase.refreshActive(mtnProfile);
+
+      expect(result.balance?.mainDataMb, closeTo((60.0 + 21.91) * 1024, 0.5));
+      expect(result.balance?.bonusDataMb, closeTo(5.0 * 1024, 0.5));
+      expect(result.balance?.airtimeNaira, 0.0);
+      expect(result.balance?.expiryLabel, '07/01/2027');
+    });
   });
 }

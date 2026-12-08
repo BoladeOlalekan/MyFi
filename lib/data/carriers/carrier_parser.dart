@@ -70,11 +70,12 @@ class CarrierRegexHelpers {
     }
   }
 
-  /// Parses Nigerian Naira amounts from patterns like `N1,250.50`, `NGN 450`, `₦820.50`.
+  /// Parses Nigerian Naira amounts from patterns like `N1,250.50`, `NGN 450`, `₦820.50`,
+  /// and `main account: N0.00`.
   static double? extractAirtimeNaira(String text) {
     final patterns = [
       RegExp(
-        r'(?:main\s*(?:account\s*)?(?:airtime\s*)?bal(?:ance)?|airtime(?:\s*bal(?:ance)?)?)\s*(?:is|:|=)?\s*(?:NGN|N|₦)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
+        r'(?:main\s*(?:account\s*)?(?:airtime\s*)?bal(?:ance)?|main\s*account|airtime(?:\s*bal(?:ance)?)?)\s*(?:is|:|=)?\s*(?:NGN|N|₦)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
         caseSensitive: false,
       ),
       RegExp(
@@ -102,7 +103,7 @@ class CarrierRegexHelpers {
   static double? extractBonusDataMb(String text) {
     final bonusPatterns = [
       RegExp(
-        r'(?:bonus(?:\s*data)?|youtube(?:\s*night)?|night(?:\s*(?:bonus|plan|data))?|social(?:\s*(?:bundle|data|bonus))?|awuf\s*data)\s*(?:bal(?:ance)?)?\s*(?:is|:|=)?\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
+        r'(?:(?:data\s+)?bonus(?:\s*data)?|youtube(?:\s*night)?|night(?:\s*(?:bonus|plan|data))?|social(?:\s*(?:bundle|data|bonus))?|awuf\s*data)\s*(?:bal(?:ance)?)?\s*(?:is|:|=)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
         caseSensitive: false,
       ),
       RegExp(
@@ -209,6 +210,152 @@ class CarrierRegexHelpers {
     return null;
   }
 
+  static final _bonusKeywordRegex = RegExp(
+    r'\b(?:bonus|youtube|night|social|tiktok|instagram|whatsapp|facebook|awuf|pulse\s*points?|free\s*data)\b',
+    caseSensitive: false,
+  );
+
+  static final _volumeRegex = RegExp(
+    r'(?<!\w)([0-9][0-9,]*(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)\b',
+    caseSensitive: false,
+  );
+
+  static final _defaultDataContextRegex = RegExp(
+    r'data|bal|bundle|plan|offer|broadband|mifi|router|hynet|sme|gifting|gifted|monthly|weekly|daily|remaining|left|valid|expir|bonus|night|youtube|social|volume|available|rollover|smarttrybe|binge|mega|campus|booster|my-g|macro|moreblaze|morecliq|easyblaze|unified|smiledata|smilelite|anytime|bumpavalue|bigga',
+    caseSensitive: false,
+  );
+
+  /// Clause-aware multi-bundle extractor shared by all Nigerian carrier parsers.
+  ///
+  /// Splits multi-line / semicolon / comma-separated carrier replies, prevents
+  /// double-counting plan tier names (e.g., `60GB Monthly Broadband Plan: 58.40GB`),
+  /// sums all distinct non-bonus data bundles into `mainMb`, and sums all
+  /// bonus/night/social allocations into `bonusMb`.
+  static ({double? mainMb, double? bonusMb}) extractMultiBundleData(
+    String text, {
+    RegExp? extraContextKeywords,
+  }) {
+    final clauses = _splitClauses(text);
+
+    var mainTotalMb = 0.0;
+    var foundMain = false;
+    var bonusTotalMb = 0.0;
+    var foundBonus = false;
+
+    for (final rawClause in clauses) {
+      final clause = rawClause.trim();
+      if (clause.isEmpty || !_volumeRegex.hasMatch(clause)) continue;
+
+      final subParts = clause.split(RegExp(r'\s*\+\s*'));
+      for (var i = 0; i < subParts.length; i++) {
+        final part = subParts[i].trim();
+        if (part.isEmpty || !_volumeRegex.hasMatch(part)) continue;
+
+        final isPlusBonus = i > 0 && _bonusKeywordRegex.hasMatch(part);
+        final extracted = _extractSingleBundlePart(
+          part,
+          forceBonus: isPlusBonus,
+          extraContextKeywords: extraContextKeywords,
+        );
+        if (extracted.mainMb != null) {
+          mainTotalMb += extracted.mainMb!;
+          foundMain = true;
+        }
+        if (extracted.bonusMb != null) {
+          bonusTotalMb += extracted.bonusMb!;
+          foundBonus = true;
+        }
+      }
+    }
+
+    return (
+      mainMb: foundMain ? mainTotalMb : extractGenericMainDataMb(text),
+      bonusMb: foundBonus ? bonusTotalMb : extractBonusDataMb(text),
+    );
+  }
+
+  static ({double? mainMb, double? bonusMb}) _extractSingleBundlePart(
+    String part, {
+    required bool forceBonus,
+    RegExp? extraContextKeywords,
+  }) {
+    // `Label: Value` or `Label = Value` — take volume ONLY from the value side.
+    final colonMatch = RegExp(
+      r'^(.*?)\s*[:=]\s*([^:=]*?(?:[0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:TB|GB|MB|KB).*)$',
+      caseSensitive: false,
+    ).firstMatch(part);
+
+    if (colonMatch != null) {
+      final label = colonMatch.group(1)!.trim();
+      final valueSide = colonMatch.group(2)!.trim();
+      final volMatch = _volumeRegex.firstMatch(valueSide);
+      if (volMatch != null) {
+        final mb = _matchToMb(volMatch);
+        if (mb != null) {
+          final isBonus = forceBonus ||
+              _bonusKeywordRegex.hasMatch(label) ||
+              _bonusKeywordRegex.hasMatch(valueSide);
+          return isBonus
+              ? (mainMb: null, bonusMb: mb)
+              : (mainMb: mb, bonusMb: null);
+        }
+      }
+    }
+
+    final volMatch = _volumeRegex.firstMatch(part);
+    if (volMatch == null) return (mainMb: null, bonusMb: null);
+
+    final looksLikeDataContext = forceBonus ||
+        _defaultDataContextRegex.hasMatch(part) ||
+        (extraContextKeywords?.hasMatch(part) ?? false);
+    if (!looksLikeDataContext) return (mainMb: null, bonusMb: null);
+
+    final mb = _matchToMb(volMatch);
+    if (mb == null) return (mainMb: null, bonusMb: null);
+
+    final isBonus = forceBonus || _bonusKeywordRegex.hasMatch(part);
+    return isBonus
+        ? (mainMb: null, bonusMb: mb)
+        : (mainMb: mb, bonusMb: null);
+  }
+
+  static List<String> _splitClauses(String text) {
+    final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final primarySplits =
+        normalized.split(RegExp(r'\n+|;\s*|\.\s+(?=[A-Za-z0-9])'));
+    final intermediate = <String>[];
+    for (final segment in primarySplits) {
+      if (segment.contains(',') && _volumeRegex.allMatches(segment).length > 1) {
+        intermediate.addAll(segment.split(RegExp(r',\s*')));
+      } else {
+        intermediate.add(segment);
+      }
+    }
+    // Also split space-separated inline `Label: Value` pairs on a single line
+    // (e.g. "SmartTRYBE: 2.5GB Night Plan: 1.0GB exp 15 Feb 2027.")
+    final inlinePairSplit = RegExp(
+      r'(?<=(?:TB|GB|MB|KB))\s+(?=[A-Za-z0-9][A-Za-z0-9\s/\-]{0,32}[:=])',
+      caseSensitive: false,
+    );
+    final result = <String>[];
+    for (final seg in intermediate) {
+      if (_volumeRegex.allMatches(seg).length > 1) {
+        result.addAll(seg.split(inlinePairSplit));
+      } else {
+        result.add(seg);
+      }
+    }
+    return result;
+  }
+
+  static double? _matchToMb(RegExpMatch match) {
+    final rawNum = match.group(1)?.replaceAll(',', '');
+    final val = double.tryParse(rawNum ?? '');
+    final unit = match.group(2);
+    if (val == null || unit == null) return null;
+    return toMegabytes(val, unit);
+  }
+
   /// Extracts a generic primary data balance volume when carrier-specific label didn't match.
   static double? extractGenericMainDataMb(String text) {
     final labeled = RegExp(
@@ -242,8 +389,9 @@ class GenericCarrierParser extends CarrierBalanceParser {
     required BalanceSource source,
     DateTime? timestamp,
   }) {
-    final mainMb = CarrierRegexHelpers.extractGenericMainDataMb(rawText);
-    final bonusMb = CarrierRegexHelpers.extractBonusDataMb(rawText);
+    final bundles = CarrierRegexHelpers.extractMultiBundleData(rawText);
+    final mainMb = bundles.mainMb;
+    final bonusMb = bundles.bonusMb;
     final airtime = CarrierRegexHelpers.extractAirtimeNaira(rawText);
     final expiry = CarrierRegexHelpers.extractExpiry(rawText);
     final unparsed = mainMb == null && bonusMb == null && airtime == null;

@@ -266,7 +266,7 @@ class DashboardScreen extends ConsumerWidget {
       BatteryChargingState.noBattery => 'Running on external power',
       BatteryChargingState.discharging => battery?.estimatedRuntime != null
           ? '${TelemetryFormatters.formatEstimatedRuntime(battery!.estimatedRuntime!)} est. left'
-          : 'Estimating drain rate',
+          : 'On battery • Measuring drain...',
       BatteryChargingState.unknown => 'Telemetry pending',
     };
 

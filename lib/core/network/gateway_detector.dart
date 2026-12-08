@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 
 import '../constants/network_constants.dart';
+import '../utils/debug_logger.dart';
 import '../utils/formatters.dart';
 
 /// Current snapshot of the Android device's local Wi-Fi link.
@@ -45,6 +46,7 @@ class GatewayDetector {
     try {
       final results = await _connectivity.checkConnectivity();
       final isWifi = results.contains(ConnectivityResult.wifi);
+      MyFiLog.d('Wifi', 'connectivity=$results isWifi=$isWifi');
       if (!isWifi) {
         return const WifiNetworkSnapshot(isConnectedToWifi: false);
       }
@@ -62,6 +64,11 @@ class GatewayDetector {
       // infer the .1 subnet gateway as a dynamic heuristic (never hardcoded to 192.168.8.1).
       final resolvedGateway =
           normalizedGateway ?? _inferSubnetGatewayFromLocalIp(rawLocalIp);
+
+      MyFiLog.d(
+        'Wifi',
+        'rawSsid=$rawSsid cleanedSsid="$cleanedSsid" rawGateway=$rawGateway localIp=$rawLocalIp resolvedGateway=$resolvedGateway',
+      );
 
       return WifiNetworkSnapshot(
         isConnectedToWifi: true,

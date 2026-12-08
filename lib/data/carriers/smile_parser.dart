@@ -16,8 +16,9 @@ class SmileParser extends CarrierBalanceParser {
   }) {
     final cleaned = rawText.trim();
 
-    double? mainDataMb = _extractMainData(cleaned);
-    final bonusDataMb = CarrierRegexHelpers.extractBonusDataMb(cleaned);
+    final bundles = CarrierRegexHelpers.extractMultiBundleData(cleaned);
+    double? mainDataMb = bundles.mainMb;
+    final bonusDataMb = bundles.bonusMb;
     final airtime = CarrierRegexHelpers.extractAirtimeNaira(cleaned);
     final expiry = CarrierRegexHelpers.extractExpiry(cleaned);
     final planName = RegExp(
@@ -26,8 +27,10 @@ class SmileParser extends CarrierBalanceParser {
     ).firstMatch(cleaned)?.group(1);
 
     if (mainDataMb == null &&
-        RegExp(r'exhausted|depleted|0(?:\.0+)?\s*(?:MB|GB)', caseSensitive: false)
-            .hasMatch(cleaned)) {
+        RegExp(
+          r'exhausted|depleted|data\s*bal(?:ance)?\s*(?:is|:|=)?\s*0(?:\.0+)?\s*(?:MB|GB)',
+          caseSensitive: false,
+        ).hasMatch(cleaned)) {
       mainDataMb = 0.0;
     }
 
@@ -48,30 +51,5 @@ class SmileParser extends CarrierBalanceParser {
       syncedAt: timestamp ?? DateTime.now(),
       isUnparsed: isUnparsed,
     );
-  }
-
-  double? _extractMainData(String text) {
-    final patterns = [
-      RegExp(
-        r'(?:SmileData|data\s*bal(?:ance)?|remaining\s*data|bundle\s*bal(?:ance)?)\s*(?:is|:|=)?\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
-        caseSensitive: false,
-      ),
-      RegExp(
-        r'([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)\s*(?:data\s*)?(?:left|remaining)',
-        caseSensitive: false,
-      ),
-    ];
-
-    for (final regex in patterns) {
-      final match = regex.firstMatch(text);
-      if (match != null) {
-        final val = double.tryParse(match.group(1) ?? '');
-        final unit = match.group(2);
-        if (val != null && unit != null) {
-          return CarrierRegexHelpers.toMegabytes(val, unit);
-        }
-      }
-    }
-    return CarrierRegexHelpers.extractGenericMainDataMb(text);
   }
 }

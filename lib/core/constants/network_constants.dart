@@ -13,7 +13,13 @@ class NetworkConstants {
   static const Duration sendTimeout = Duration(seconds: 4);
 
   /// Hard upper bound for router auto-detection during onboarding.
-  static const Duration autoDetectTimeout = Duration(seconds: 8);
+  /// Allows ~3-4s for battery-powered routers (e.g., ZLT M80 PLUS mini_httpd)
+  /// to wake their sleeping web daemon before driver probing completes.
+  static const Duration autoDetectTimeout = Duration(seconds: 12);
+
+  /// Delay between retries when a sleeping router's web daemon responds with
+  /// a wake-up redirect (HTTP 302) or transient Connection refused while booting.
+  static const Duration routerWakeUpDelay = Duration(milliseconds: 1600);
 
   /// USSD & SMS polling timeouts.
   static const Duration ussdPollTimeout = Duration(seconds: 12);
@@ -24,6 +30,10 @@ class NetworkConstants {
   /// Configurable background polling intervals in seconds (NFR-02).
   static const List<int> pollingIntervalOptionsSeconds = [30, 60, 120, 300];
   static const int defaultPollingIntervalSeconds = 120;
+
+  /// Fast live telemetry refresh interval while the app is open in foreground.
+  /// Automatically paused when the app moves to background.
+  static const Duration foregroundLivePollInterval = Duration(seconds: 5);
 
   /// Exponential backoff cap when gateway is unreachable while still on Wi-Fi.
   static const Duration maxBackoffDuration = Duration(minutes: 10);

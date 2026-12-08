@@ -1,5 +1,6 @@
 import '../../core/errors/mifi_exceptions.dart';
 import '../../core/security/secure_credential_store.dart';
+import '../../core/utils/debug_logger.dart';
 import '../../domain/entities/battery_info.dart';
 import '../../domain/entities/connected_client.dart';
 import '../../domain/entities/mifi_credentials.dart';
@@ -122,9 +123,21 @@ class MiFiRepository {
     }
 
     final samples = _batterySamples.putIfAbsent(profileId, () => []);
-    samples.add((at: status.fetchedAt, percent: battery.percentage));
-    if (samples.length > 15) {
-      samples.removeAt(0);
+    final now = status.fetchedAt;
+
+    // Reset baseline if battery % jumped upward while discharging (ADC jitter / brief plug)
+    if (samples.isNotEmpty && battery.percentage > samples.first.percent) {
+      samples.clear();
+    }
+
+    // Prune samples older than 60 minutes (never evict recent baseline due to fast 5s polling!)
+    samples.removeWhere((s) => now.difference(s.at) > const Duration(minutes: 60));
+
+    // Record first sample, every percentage change, or at most once per 30 seconds
+    if (samples.isEmpty ||
+        samples.last.percent != battery.percentage ||
+        now.difference(samples.last.at).inSeconds >= 30) {
+      samples.add((at: now, percent: battery.percentage));
     }
 
     if (samples.length < 2) return status;
@@ -134,10 +147,19 @@ class MiFiRepository {
     final elapsedMinutes = newest.at.difference(oldest.at).inSeconds / 60.0;
     final droppedPercent = oldest.percent - newest.percent;
 
-    if (elapsedMinutes >= 5 && droppedPercent > 0) {
-      final drainPerHour = (droppedPercent / elapsedMinutes) * 60.0;
+    // Require either >=2 min with >=1% drop, or >=1 min with >=2% drop for reliable estimate
+    final hasEnoughWindow = (elapsedMinutes >= 2.0 && droppedPercent >= 1) ||
+        (elapsedMinutes >= 1.0 && droppedPercent >= 2);
+
+    if (hasEnoughWindow) {
+      final rawDrainPerHour = (droppedPercent / elapsedMinutes) * 60.0;
+      final drainPerHour = rawDrainPerHour.clamp(1.0, 60.0);
       final remainingHours = newest.percent / drainPerHour;
       final remainingMinutes = (remainingHours * 60).round().clamp(1, 2400);
+      MyFiLog.d(
+        'Battery',
+        'Drain measured: -$droppedPercent% in ${elapsedMinutes.toStringAsFixed(1)}m => ${drainPerHour.toStringAsFixed(1)}%/hr (~${remainingMinutes}m left)',
+      );
       return status.copyWith(
         battery: battery.copyWith(
           drainRatePercentPerHour: double.parse(drainPerHour.toStringAsFixed(1)),

@@ -28,11 +28,33 @@ void main() {
   );
 }
 
-class MyFiApp extends ConsumerWidget {
+class MyFiApp extends ConsumerStatefulWidget {
   const MyFiApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyFiApp> createState() => _MyFiAppState();
+}
+
+class _MyFiAppState extends ConsumerState<MyFiApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    ref.read(mifiControllerProvider.notifier).onAppLifecycleChanged(state);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final prefs = ref.watch(appPreferencesProvider);
 

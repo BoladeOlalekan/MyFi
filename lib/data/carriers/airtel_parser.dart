@@ -4,9 +4,9 @@ import 'carrier_parser.dart';
 
 /// Nigerian Airtel balance parser (`*323#`, `*310#`, `*310*1#`, passive SMS).
 ///
-/// Handles standard Airtel monthly/weekly/SmartTRYBE/Binge/Router bundles,
-/// bonus/night allocations, Main Account Bal in Naira, expiry dates, and
-/// graceful fallback on unrecognized templates.
+/// Handles single- and multi-bundle Airtel monthly/weekly/SmartTRYBE/Binge/Router/
+/// MiFi bundles, bonus/night allocations, Main Account Bal in Naira, expiry dates,
+/// and graceful fallback on unrecognized templates.
 class AirtelParser extends CarrierBalanceParser {
   @override
   CarrierType get carrier => CarrierType.airtel;
@@ -20,8 +20,9 @@ class AirtelParser extends CarrierBalanceParser {
   }) {
     final cleaned = rawText.trim();
 
-    double? mainDataMb = _extractAirtelMainData(cleaned);
-    final bonusDataMb = CarrierRegexHelpers.extractBonusDataMb(cleaned);
+    final bundles = CarrierRegexHelpers.extractMultiBundleData(cleaned);
+    double? mainDataMb = bundles.mainMb;
+    final bonusDataMb = bundles.bonusMb;
     final airtime = CarrierRegexHelpers.extractAirtimeNaira(cleaned);
     final expiry = CarrierRegexHelpers.extractExpiry(cleaned);
     final planName = _extractPlanName(cleaned);
@@ -53,42 +54,9 @@ class AirtelParser extends CarrierBalanceParser {
     );
   }
 
-  double? _extractAirtelMainData(String text) {
-    final patterns = [
-      // e.g. "Dear Customer, your data balance is 8.75GB valid till 24/01/2027"
-      RegExp(
-        r'(?:your\s+)?(?:active\s+)?data\s*bal(?:ance)?\s*(?:is|:|=)\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
-        caseSensitive: false,
-      ),
-      // e.g. "SmartTRYBE: 1.5GB", "Binge Plan: 2048MB", "Router Plan: 15GB"
-      RegExp(
-        r'(?:SmartTRYBE|Binge\s*Plan|Router\s*Plan|Mega\s*Plan|Monthly\s*Bundle|Corporate\s*Data)\s*(?:bal(?:ance)?)?\s*(?:is|:|=)?\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)',
-        caseSensitive: false,
-      ),
-      // e.g. "You have 3.25GB remaining"
-      RegExp(
-        r'you\s+have\s+([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)\s*(?:data\s*)?(?:left|remaining)',
-        caseSensitive: false,
-      ),
-    ];
-
-    for (final regex in patterns) {
-      final match = regex.firstMatch(text);
-      if (match != null) {
-        final val = double.tryParse(match.group(1) ?? '');
-        final unit = match.group(2);
-        if (val != null && unit != null) {
-          return CarrierRegexHelpers.toMegabytes(val, unit);
-        }
-      }
-    }
-
-    return CarrierRegexHelpers.extractGenericMainDataMb(text);
-  }
-
   String? _extractPlanName(String text) {
     final match = RegExp(
-      r'(SmartTRYBE|Binge\s+Plan|Router\s+Plan|Mega\s+Plan|Monthly\s+Bundle|Corporate\s+Data)',
+      r'(SmartTRYBE|Binge\s+Plan|Router\s+Plan|MiFi\s+Plan|Mega\s+Plan|Monthly\s+Bundle|Corporate\s+Data)',
       caseSensitive: false,
     ).firstMatch(text);
     return match?.group(1);

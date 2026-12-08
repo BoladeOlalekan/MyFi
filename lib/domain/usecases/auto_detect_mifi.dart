@@ -6,6 +6,7 @@ import '../../core/constants/carrier_constants.dart';
 import '../../core/constants/network_constants.dart';
 import '../../core/errors/mifi_exceptions.dart';
 import '../../core/network/gateway_detector.dart';
+import '../../core/utils/debug_logger.dart';
 import '../../data/drivers/driver_detector.dart';
 import '../entities/mifi_profile.dart';
 import '../entities/mifi_status.dart';
@@ -59,10 +60,15 @@ class AutoDetectMiFi {
     }
 
     final primaryTarget = candidates.isNotEmpty ? candidates.first : null;
+    MyFiLog.d(
+      'Discover',
+      'manualIp=$manualGatewayIp candidates=$candidates timeout=${_timeout.inSeconds}s',
+    );
 
     try {
       return await _probeCandidates(candidates, snapshot).timeout(_timeout);
     } on TimeoutException {
+      MyFiLog.d('Discover', 'TIMED OUT after ${_timeout.inSeconds}s on $candidates');
       throw DiscoveryTimeoutException(
         timeoutSeconds: _timeout.inSeconds,
         gatewayIp: primaryTarget,
