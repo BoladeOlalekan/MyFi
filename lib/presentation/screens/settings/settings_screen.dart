@@ -119,21 +119,37 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                             ),
                             options: const [
-                              ShadOption(value: 'auto', child: Text('Auto')),
-                              ShadOption(value: 'mtn', child: Text('MTN')),
-                              ShadOption(value: 'airtel', child: Text('Airtel')),
-                              ShadOption(value: 'glo', child: Text('Glo')),
-                              ShadOption(
+                              ShadOption<String>(
+                                value: 'auto',
+                                child: Text('Auto'),
+                              ),
+                              ShadOption<String>(
+                                value: 'mtn',
+                                child: Text('MTN'),
+                              ),
+                              ShadOption<String>(
+                                value: 'airtel',
+                                child: Text('Airtel'),
+                              ),
+                              ShadOption<String>(
+                                value: 'glo',
+                                child: Text('Glo'),
+                              ),
+                              ShadOption<String>(
                                 value: 'nineMobile',
                                 child: Text('9mobile'),
                               ),
-                              ShadOption(
+                              ShadOption<String>(
                                 value: 'spectranet',
                                 child: Text('Spectranet'),
                               ),
-                              ShadOption(value: 'smile', child: Text('Smile')),
+                              ShadOption<String>(
+                                value: 'smile',
+                                child: Text('Smile'),
+                              ),
                             ],
                             onChanged: (val) {
+                              FocusManager.instance.primaryFocus?.unfocus();
                               if (val == null) return;
                               final isAuto = val == 'auto';
                               final nextCarrier = isAuto
@@ -227,12 +243,13 @@ class SettingsScreen extends ConsumerWidget {
                           options: [
                             for (final sec in NetworkConstants
                                 .pollingIntervalOptionsSeconds)
-                              ShadOption(
+                              ShadOption<int>(
                                 value: sec,
                                 child: Text('${sec}s'),
                               ),
                           ],
                           onChanged: (val) {
+                            FocusManager.instance.primaryFocus?.unfocus();
                             if (val == null) return;
                             prefsNotifier.update(
                               prefs.copyWith(pollingIntervalSeconds: val),
@@ -321,12 +338,13 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                           ),
                           options: const [
-                            ShadOption(value: 15, child: Text('15%')),
-                            ShadOption(value: 20, child: Text('20%')),
-                            ShadOption(value: 25, child: Text('25%')),
-                            ShadOption(value: 30, child: Text('30%')),
+                            ShadOption<int>(value: 15, child: Text('15%')),
+                            ShadOption<int>(value: 20, child: Text('20%')),
+                            ShadOption<int>(value: 25, child: Text('25%')),
+                            ShadOption<int>(value: 30, child: Text('30%')),
                           ],
                           onChanged: (val) {
+                            FocusManager.instance.primaryFocus?.unfocus();
                             if (val == null) return;
                             prefsNotifier.update(
                               prefs.copyWith(lowBatteryWarningThreshold: val),
@@ -355,8 +373,9 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     _SettingControlRow(
                       label: 'Low Data Balance Alert',
-                      sublabel:
-                          'Notify below ${prefs.lowDataThresholdMb.toInt()} MB',
+                      sublabel: prefs.lowDataThresholdMb >= 1024
+                          ? 'Notify below ${(prefs.lowDataThresholdMb / 1024).toStringAsFixed(0)} GB'
+                          : 'Notify below ${prefs.lowDataThresholdMb.toInt()} MB',
                       control: ShadSwitch(
                         value: prefs.lowDataAlertEnabled,
                         onChanged: (v) => prefsNotifier.update(
@@ -374,6 +393,7 @@ class SettingsScreen extends ConsumerWidget {
                       control: SizedBox(
                         width: 112,
                         child: ShadSelect<double>(
+                          key: const Key('low_data_threshold_select'),
                           initialValue: prefs.lowDataThresholdMb,
                           selectedOptionBuilder: (ctx, val) => Text(
                             val >= 1024
@@ -385,12 +405,25 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                           ),
                           options: const [
-                            ShadOption(value: 250, child: Text('250 MB')),
-                            ShadOption(value: 500, child: Text('500 MB')),
-                            ShadOption(value: 1024, child: Text('1 GB')),
-                            ShadOption(value: 2048, child: Text('2 GB')),
+                            ShadOption<double>(
+                              value: 250.0,
+                              child: Text('250 MB'),
+                            ),
+                            ShadOption<double>(
+                              value: 500.0,
+                              child: Text('500 MB'),
+                            ),
+                            ShadOption<double>(
+                              value: 1024.0,
+                              child: Text('1 GB'),
+                            ),
+                            ShadOption<double>(
+                              value: 2048.0,
+                              child: Text('2 GB'),
+                            ),
                           ],
                           onChanged: (val) {
+                            FocusManager.instance.primaryFocus?.unfocus();
                             if (val == null) return;
                             prefsNotifier.update(
                               prefs.copyWith(lowDataThresholdMb: val),
@@ -431,11 +464,21 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                           ),
                           options: const [
-                            ShadOption(value: 'dark', child: Text('Dark')),
-                            ShadOption(value: 'light', child: Text('Light')),
-                            ShadOption(value: 'system', child: Text('System')),
+                            ShadOption<String>(
+                              value: 'system',
+                              child: Text('System'),
+                            ),
+                            ShadOption<String>(
+                              value: 'dark',
+                              child: Text('Dark'),
+                            ),
+                            ShadOption<String>(
+                              value: 'light',
+                              child: Text('Light'),
+                            ),
                           ],
                           onChanged: (val) {
+                            FocusManager.instance.primaryFocus?.unfocus();
                             if (val == null) return;
                             prefsNotifier.update(
                               prefs.copyWith(

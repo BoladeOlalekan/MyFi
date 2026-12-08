@@ -122,7 +122,7 @@ class ProfileRepository {
       lowDataThresholdMb: prefs.getDouble(_kLowDataThresholdMb) ?? 500,
       backgroundMonitoringEnabled: prefs.getBool(_kBgMonitoring) ?? true,
       darkModePreferred: prefs.getBool(_kDarkMode) ?? true,
-      useSystemTheme: prefs.getBool(_kSystemTheme) ?? false,
+      useSystemTheme: prefs.getBool(_kSystemTheme) ?? true,
     );
   }
 

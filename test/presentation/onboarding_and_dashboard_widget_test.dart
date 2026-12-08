@@ -404,5 +404,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SMART THRESHOLD ALERTS'), findsOneWidget);
     expect(find.text('Firmware Diagnostics Console'), findsOneWidget);
+    // Default theme on fresh install follows system
+    expect(find.text('System'), findsOneWidget);
+
+    // Low Data Threshold dropdown opens and renders all double options cleanly
+    final lowDataSelect = find.byKey(const Key('low_data_threshold_select'));
+    await tester.ensureVisible(lowDataSelect);
+    await tester.pumpAndSettle();
+    await tester.tap(lowDataSelect);
+    await tester.pumpAndSettle();
+    expect(find.text('250 MB'), findsOneWidget);
+    expect(find.text('1 GB'), findsOneWidget);
+    expect(find.text('2 GB'), findsOneWidget);
+
+    await tester.tap(find.text('1 GB'));
+    await tester.pumpAndSettle();
+    expect(find.text('Notify below 1 GB'), findsOneWidget);
   });
 }

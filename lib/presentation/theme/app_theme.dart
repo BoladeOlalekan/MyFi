@@ -185,6 +185,23 @@ class AppTheme {
         shadows: const [],
         padding: const EdgeInsets.all(AppTokens.space16),
       ),
+      selectTheme: ShadSelectTheme(
+        decoration: ShadDecoration(
+          disableSecondaryBorder: true,
+          border: ShadBorder.all(
+            color: AppTokens.darkBorder,
+            width: 1,
+            radius: BorderRadius.circular(AppTokens.radiusMd),
+          ),
+          focusedBorder: ShadBorder.all(
+            color: AppTokens.darkBorder,
+            width: 1,
+            radius: BorderRadius.circular(AppTokens.radiusMd),
+          ),
+          secondaryBorder: ShadBorder.none,
+          secondaryFocusedBorder: ShadBorder.none,
+        ),
+      ),
     );
   }
 
@@ -222,6 +239,23 @@ class AppTheme {
         border: Border.all(color: AppTokens.lightBorder, width: 1),
         shadows: const [],
         padding: const EdgeInsets.all(AppTokens.space16),
+      ),
+      selectTheme: ShadSelectTheme(
+        decoration: ShadDecoration(
+          disableSecondaryBorder: true,
+          border: ShadBorder.all(
+            color: AppTokens.lightBorder,
+            width: 1,
+            radius: BorderRadius.circular(AppTokens.radiusMd),
+          ),
+          focusedBorder: ShadBorder.all(
+            color: AppTokens.lightBorder,
+            width: 1,
+            radius: BorderRadius.circular(AppTokens.radiusMd),
+          ),
+          secondaryBorder: ShadBorder.none,
+          secondaryFocusedBorder: ShadBorder.none,
+        ),
       ),
     );
   }

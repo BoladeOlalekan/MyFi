@@ -12,7 +12,7 @@ class AppPreferences {
     this.lowDataThresholdMb = 500,
     this.backgroundMonitoringEnabled = true,
     this.darkModePreferred = true,
-    this.useSystemTheme = false,
+    this.useSystemTheme = true,
   });
 
   final int pollingIntervalSeconds;
