@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Scoped Cleartext HTTP Configuration for MyFi.
+  Android's <domain-config> does not support CIDR IP ranges (e.g., 192.168.0.0/16),
+  so cleartextTrafficPermitted="true" is configured at base-config level for dynamic
+  local gateway discovery, strictly paired with the app-level LocalOnlyHttpInterceptor
+  in Dio which blocks every non-RFC1918 HTTP request before it leaves the device.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.8.1</domain>
+        <domain includeSubdomains="false">192.168.0.1</domain>
+        <domain includeSubdomains="false">192.168.1.1</domain>
+        <domain includeSubdomains="false">192.168.100.1</domain>
+        <domain includeSubdomains="false">10.0.0.1</domain>
+        <domain includeSubdomains="false">172.16.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

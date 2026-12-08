@@ -1,0 +1,52 @@
+name: mymifi
+description: "Android-first Flutter utility for monitoring portable MiFi routers and Nigerian carrier balances over local Wi-Fi."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # UI & Design System
+  cupertino_icons: ^1.0.8
+  shadcn_ui: '>=0.28.0 <=0.28.5'
+  lucide_icons_flutter: ^3.1.0
+  google_fonts: ^6.2.1
+
+  # State & Navigation
+  flutter_riverpod: ^3.0.0
+  go_router: ^16.2.2
+
+  # Networking & Parsing
+  dio: ^5.9.0
+  dio_cookie_manager: ^3.3.0
+  cookie_jar: ^4.0.8
+  xml: ^6.5.0
+  crypto: ^3.0.6
+
+  # Local Network Discovery
+  network_info_plus: '>=6.1.0 <8.0.0'
+  connectivity_plus: '>=6.1.0 <8.0.0'
+
+  # Background Service, Notifications & Permissions
+  flutter_foreground_task: ^9.2.0
+  flutter_local_notifications: ^19.5.0
+  permission_handler: ^12.0.0
+
+  # Persistence & Security
+  flutter_secure_storage: ^10.0.0
+  sqflite: ^2.4.2
+  path: ^1.9.1
+  shared_preferences: ^2.5.3
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
