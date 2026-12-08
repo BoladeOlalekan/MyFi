@@ -1,6 +1,6 @@
 # MyFi
 
-An Android-first Flutter utility for monitoring portable 4G/5G MiFi routers and Nigerian telecom data balances entirely over local Wi-Fi — with zero cloud servers, zero external analytics, and strict RFC1918 local-LAN-only networking.
+An Android-first Flutter utility for monitoring portable 4G/5G MiFi routers and Nigerian telecom data balances entirely over local Wi-Fi- with zero cloud servers, zero external analytics, and strict RFC1918 local-LAN-only networking.
 
 ---
 
