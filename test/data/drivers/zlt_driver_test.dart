@@ -496,5 +496,48 @@ void main() {
       expect(reply, contains('8.75GB'));
       expect(pollCount, 2);
     });
+
+    test('maps battery-less ZLT desktop CPE (battery_exist=0) to AC Power (noBattery)',
+        () async {
+      final adapter = _RecordingAdapter((req) {
+        if (req.uri.path == '/cgi-bin/http.cgi') {
+          final body = jsonDecode(req.data as String) as Map<String, dynamic>;
+          final cmd = body['cmd'].toString();
+          if (cmd == '1') {
+            return _json({
+              'success': true,
+              'cmd': 1,
+              'tz_browser_title': 'MTN Broadband 4G CPE ZLT S12 PRO',
+            });
+          }
+          if (cmd == '3') {
+            return _json({
+              'success': true,
+              'cmd': 3,
+              'battery_exist': '0',
+              'is_show_showBattery': 'no',
+              'power_exist': '1',
+              'battery_percentage': '',
+              'web_signal': '4',
+              'network_type': 'LTE',
+              'network_provider': 'MTN NG',
+              'modem_main_state': 'modem_init_complete',
+              'sta_count': '4',
+              'tz_version': 'S12PRO_2.01.00',
+            });
+          }
+        }
+        return ResponseBody.fromString('Not Found', 404);
+      });
+
+      final driver = ZltDriver(
+        httpClientAdapter: adapter,
+        wakeUpRetryDelay: Duration.zero,
+      );
+      final status = await driver.fetchStatus(gateway);
+      expect(status.battery.chargingState, BatteryChargingState.noBattery);
+      expect(status.deviceModel, 'ZLT S12 PRO');
+      expect(status.connectedClientsCount, 4);
+    });
   });
 }

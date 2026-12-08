@@ -258,6 +258,7 @@ class DashboardScreen extends ConsumerWidget {
     final battery = status?.battery;
     final pct = battery?.percentage ?? 0;
     final chargingState = battery?.chargingState ?? BatteryChargingState.unknown;
+    final isAcPower = chargingState == BatteryChargingState.noBattery;
     final accent = AppTokens.batteryColor(pct);
 
     final runtimeText = switch (chargingState) {
@@ -281,7 +282,10 @@ class DashboardScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Text('BATTERY', style: AppTypography.sectionLabel(context)),
+              Text(
+                isAcPower ? 'POWER' : 'BATTERY',
+                style: AppTypography.sectionLabel(context),
+              ),
               const Spacer(),
               ShadBadge.outline(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -289,11 +293,13 @@ class DashboardScreen extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      chargingState.isChargingOrFull
-                          ? LucideIcons.zap
-                          : LucideIcons.batteryMedium,
+                      isAcPower
+                          ? LucideIcons.plug
+                          : (chargingState.isChargingOrFull
+                              ? LucideIcons.zap
+                              : LucideIcons.batteryMedium),
                       size: 12,
-                      color: chargingState.isChargingOrFull
+                      color: (isAcPower || chargingState.isChargingOrFull)
                           ? AppTokens.batteryHealthy
                           : accent,
                     ),
@@ -317,7 +323,7 @@ class DashboardScreen extends ConsumerWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                status == null ? '--%' : '$pct%',
+                status == null ? '--%' : (isAcPower ? 'AC' : '$pct%'),
                 key: const Key('hero_battery_percentage'),
                 style: AppTypography.mono(
                   size: 46,
@@ -331,13 +337,15 @@ class DashboardScreen extends ConsumerWidget {
               CarrierBadge(carrier: state.effectiveCarrier),
             ],
           ),
-          const SizedBox(height: AppTokens.space16),
-          BatteryGaugeBar(percentage: status == null ? 0 : pct),
+          if (!isAcPower) ...[
+            const SizedBox(height: AppTokens.space16),
+            BatteryGaugeBar(percentage: status == null ? 0 : pct),
+          ],
           const SizedBox(height: AppTokens.space12),
           Row(
             children: [
               Icon(
-                chargingState.isChargingOrFull
+                (isAcPower || chargingState.isChargingOrFull)
                     ? LucideIcons.plugZap
                     : LucideIcons.clock,
                 size: 13,

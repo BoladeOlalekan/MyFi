@@ -42,19 +42,18 @@ void startMiFiMonitorCallback() {
     );
   }
 
-  final batteryPct = '${status.battery.percentage}%';
-  final chargeSuffix = switch (status.battery.chargingState) {
-    BatteryChargingState.charging => ' (Charging)',
-    BatteryChargingState.full => ' (Full)',
-    BatteryChargingState.noBattery => ' (AC)',
-    _ => '',
+  final powerPart = switch (status.battery.chargingState) {
+    BatteryChargingState.noBattery => 'AC Power',
+    BatteryChargingState.charging => '${status.battery.percentage}% (Charging)',
+    BatteryChargingState.full => '${status.battery.percentage}% (Full)',
+    _ => '${status.battery.percentage}%',
   };
   final net = status.signal.networkGeneration.badgeLabel;
   final dataPart = balance?.mainDataMb != null
       ? ' • ${TelemetryFormatters.formatDataMb(balance!.mainDataMb!)} left'
       : '';
 
-  final title = '${profile.name} • $batteryPct$chargeSuffix • $net$dataPart';
+  final title = '${profile.name} • $powerPart • $net$dataPart';
   final clients = status.connectedClientsCount == 1
       ? '1 device'
       : '${status.connectedClientsCount} devices';

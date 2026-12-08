@@ -514,6 +514,7 @@ class ZltDriver implements MiFiDriver {
     final chargingState = _parseCgiCharging(
       powerExist: (json['power_exist'] ?? '').toString().trim(),
       batteryExist: (json['battery_exist'] ?? '').toString().trim(),
+      isShowBattery: (json['is_show_showBattery'] ?? '').toString().trim(),
       percent: batteryPercent,
     );
 
@@ -1153,17 +1154,19 @@ class ZltDriver implements MiFiDriver {
     }
 
     final directPct = (json['battery_vol_percent'] ?? '').toString().trim();
+    final fallbackBat = _firstNonEmpty(json, const ['battery_pers', 'battery']);
+    final hasBatteryValue = directPct.isNotEmpty || fallbackBat.isNotEmpty;
     final batteryPercent = directPct.isNotEmpty
         ? _parseDirectPercent(directPct)
-        : _parseBarOrPercent(
-            _firstNonEmpty(json, const ['battery_pers', 'battery']),
-          );
+        : _parseBarOrPercent(fallbackBat);
 
     final chargingRaw = _firstNonEmpty(json, const [
       'battery_charging',
       'battery_status',
     ]);
-    final chargingState = _parseCharging(chargingRaw, batteryPercent);
+    final chargingState = (!hasBatteryValue && chargingRaw.isEmpty)
+        ? BatteryChargingState.noBattery
+        : _parseCharging(chargingRaw, batteryPercent);
 
     final bars = int.tryParse((json['signalbar'] ?? '0').toString()) ?? 0;
     final netTypeRaw = (json['network_type'] ?? '').toString();
@@ -1415,9 +1418,12 @@ class ZltDriver implements MiFiDriver {
   static BatteryChargingState _parseCgiCharging({
     required String powerExist,
     required String batteryExist,
+    String isShowBattery = '',
     required int percent,
   }) {
-    if (batteryExist == '0') return BatteryChargingState.unknown;
+    if (batteryExist == '0' || isShowBattery.toLowerCase() == 'no') {
+      return BatteryChargingState.noBattery;
+    }
     if (powerExist == '1') {
       return percent >= 100
           ? BatteryChargingState.full
@@ -1442,6 +1448,10 @@ class ZltDriver implements MiFiDriver {
       case '0':
       case 'discharging':
         return BatteryChargingState.discharging;
+      case '-1':
+      case 'no_battery':
+      case 'none':
+        return BatteryChargingState.noBattery;
       default:
         return BatteryChargingState.unknown;
     }
